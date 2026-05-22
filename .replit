@@ -39,3 +39,9 @@ externalPort = 80
 build = ["npm", "run", "build"]
 run = ["node", "./dist/index.cjs"]
 deploymentTarget = "autoscale"
+
+[userenv]
+
+[userenv.shared]
+ADMIN_EMAIL = "admin@carupa.com"
+ADMIN_PASSWORD = "carupa2025"

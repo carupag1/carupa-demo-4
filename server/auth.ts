@@ -20,8 +20,8 @@ async function ensureAdminTable() {
     )
   `);
 
-  const adminEmail = process.env.ADMIN_EMAIL || "admin@onaxperience.com";
-  const adminPassword = process.env.ADMIN_PASSWORD || "admin123";
+  const adminEmail = process.env.ADMIN_EMAIL || "admin@carupa.com";
+  const adminPassword = process.env.ADMIN_PASSWORD || "carupa2025";
   const hash = await bcrypt.hash(adminPassword, 10);
 
   await pool.query(`
