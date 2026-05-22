@@ -259,6 +259,8 @@ export default function AdminDashboard() {
   const [bannerForm, setBannerForm] = useState({ titulo: "", texto: "", imagen: "", pasos: ["plan"] as string[], bgColor: "#FEF3C7", textColor: "#92400E", activo: true, fontSize: 14, lineHeight: 1.6, letterSpacing: 0 });
   const [bannerImagePreview, setBannerImagePreview] = useState<string | null>(null);
   const [bannerImageUploading, setBannerImageUploading] = useState(false);
+  const [bannerUploadProgress, setBannerUploadProgress] = useState(0);
+  const [bannerConverting, setBannerConverting] = useState(false);
   const [bannerFormError, setBannerFormError] = useState<string | null>(null);
 
   const [planBlocks, setPlanBlocks] = useState<PlanBlock[]>([]);
@@ -315,7 +317,7 @@ export default function AdminDashboard() {
   type AdminUser = { id: number; email: string; rol: string; created_at: string; };
   type AdminCamping = { id: number; typeId: number; name: string; isFamiliar: boolean; images: string[]; image: string; description: string; features: string[]; includes: string[]; rating: number; };
   type AdminAddonMedia = { type: "image" | "video"; url: string };
-  type AdminAddon = { id: string; title: string; price: number; description: string; details: string[]; media?: AdminAddonMedia[]; };
+  type AdminAddon = { id: string; title: string; price: number; description: string; details: string[]; allowMultiple?: boolean; maxQuantity?: number; media?: AdminAddonMedia[]; };
 
   const [adminUsers, setAdminUsers] = useState<AdminUser[]>([]);
   const [isAdminUserModalOpen, setIsAdminUserModalOpen] = useState(false);
@@ -443,7 +445,7 @@ export default function AdminDashboard() {
   const [adminAddons, setAdminAddons] = useState<AdminAddon[]>([]);
   const [isAddonModalOpen, setIsAddonModalOpen] = useState(false);
   const [editingAddon, setEditingAddon] = useState<AdminAddon | null>(null);
-  const [addonForm, setAddonForm] = useState({ title: "", price: 0, description: "", details: [] as string[], newDetail: "" });
+  const [addonForm, setAddonForm] = useState({ title: "", price: 0, description: "", details: [] as string[], newDetail: "", allowMultiple: false, maxQuantity: 1 });
   const [addonMedia, setAddonMedia] = useState<AdminAddonMedia[]>([]);
   const [addonMediaUploading, setAddonMediaUploading] = useState(false);
   const [addonUploadProgress, setAddonUploadProgress] = useState(0);
@@ -474,21 +476,31 @@ export default function AdminDashboard() {
     toast({ title: "Banner eliminado" });
   };
 
-  const handleBannerImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleBannerImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const isVideo = file.type.startsWith("video/");
     setBannerImageUploading(true);
+    setBannerUploadProgress(0);
+    setBannerConverting(false);
     const formData = new FormData();
     formData.append("image", file);
-    try {
-      const r = await fetch("/api/banners/upload-image", { method: "POST", body: formData });
-      const data = await r.json();
-      if (data.url) {
-        setBannerImagePreview(data.url);
-        setBannerForm(p => ({ ...p, imagen: data.url }));
-      }
-    } catch (e) { console.error("Error uploading banner image:", e); }
-    setBannerImageUploading(false);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/banners/upload-image");
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) setBannerUploadProgress(Math.round((ev.loaded / ev.total) * 100));
+    };
+    xhr.upload.onload = () => { if (isVideo) { setBannerUploadProgress(100); setBannerConverting(true); } };
+    xhr.onload = () => {
+      setBannerConverting(false);
+      setBannerImageUploading(false);
+      try {
+        const data = JSON.parse(xhr.responseText);
+        if (data.url) { setBannerImagePreview(data.url); setBannerForm(p => ({ ...p, imagen: data.url })); }
+      } catch (err) { console.error("Error parsing banner upload response", err); }
+    };
+    xhr.onerror = () => { setBannerImageUploading(false); setBannerConverting(false); };
+    xhr.send(formData);
   };
 
   const handleSaveBanner = async () => {
@@ -510,7 +522,7 @@ export default function AdminDashboard() {
 
   const openAddonModal = (a?: AdminAddon) => {
     setEditingAddon(a || null);
-    setAddonForm(a ? { title: a.title, price: a.price, description: a.description, details: [...a.details], newDetail: "" } : { title: "", price: 0, description: "", details: [], newDetail: "" });
+    setAddonForm(a ? { title: a.title, price: a.price, description: a.description, details: [...a.details], newDetail: "", allowMultiple: a.allowMultiple ?? false, maxQuantity: a.maxQuantity ?? 1 } : { title: "", price: 0, description: "", details: [], newDetail: "", allowMultiple: false, maxQuantity: 1 });
     setAddonMedia(a?.media ? [...a.media] : []);
     setAddonFormError(null);
     setIsAddonModalOpen(true);
@@ -523,7 +535,7 @@ export default function AdminDashboard() {
     try {
       const url = editingAddon ? `/api/addons/${editingAddon.id}` : "/api/addons";
       const method = editingAddon ? "PUT" : "POST";
-      const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: addonForm.title, price: addonForm.price, description: addonForm.description, details: addonForm.details, media: addonMedia }) });
+      const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: addonForm.title, price: addonForm.price, description: addonForm.description, details: addonForm.details, allowMultiple: addonForm.allowMultiple, maxQuantity: addonForm.allowMultiple ? addonForm.maxQuantity : 1, media: addonMedia }) });
       const data = await res.json();
       if (res.ok) { toast({ title: editingAddon ? "Adicional actualizado" : "Adicional creado" }); setIsAddonModalOpen(false); fetchAdminAddons(); }
       else setAddonFormError(data.error || "Error al guardar");
@@ -2128,6 +2140,36 @@ export default function AdminDashboard() {
                       </div>
                     </div>
 
+                    <div className="bg-stone-50 rounded-xl p-4 border border-stone-200 space-y-3">
+                      <label className="text-xs font-bold text-stone-500 uppercase tracking-wider block">Cantidad seleccionable</label>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-primary">Permitir múltiples unidades</p>
+                          <p className="text-[11px] text-stone-400">Ej: taxi por persona, cena por persona</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAddonForm(p => ({ ...p, allowMultiple: !p.allowMultiple, maxQuantity: !p.allowMultiple ? 10 : 1 }))}
+                          className={cn("relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none", addonForm.allowMultiple ? "bg-accent" : "bg-stone-300")}
+                        >
+                          <span className={cn("pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform", addonForm.allowMultiple ? "translate-x-5" : "translate-x-0")} />
+                        </button>
+                      </div>
+                      {addonForm.allowMultiple && (
+                        <div>
+                          <label className="text-xs font-bold text-stone-500 uppercase tracking-wider mb-1 block">Cantidad máxima</label>
+                          <input
+                            type="number"
+                            min={2}
+                            max={99}
+                            value={addonForm.maxQuantity}
+                            onChange={e => setAddonForm(p => ({ ...p, maxQuantity: Math.max(2, Number(e.target.value)) }))}
+                            className="w-24 border border-stone-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </div>
+                      )}
+                    </div>
+
                     {/* Sección de media — solo disponible al editar */}
                     {editingAddon ? (
                       <div>
@@ -2427,12 +2469,22 @@ export default function AdminDashboard() {
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-xs font-bold text-stone-500 uppercase tracking-wider block">Imagen (opcional)</label>
+                      <label className="text-xs font-bold text-stone-500 uppercase tracking-wider block">Imagen o Video (opcional)</label>
                       <div className="flex gap-3 items-start">
                         <div className="relative flex-1">
-                          <input type="file" accept="image/*" onChange={handleBannerImageUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
-                          <div className="border-2 border-dashed border-stone-300 rounded-xl p-3 text-center text-xs text-stone-500 hover:border-accent transition-colors">
-                            {bannerImageUploading ? "Subiendo..." : "Clic o arrastra para subir imagen"}
+                          {!bannerImageUploading && <input type="file" accept="image/*,video/*" onChange={handleBannerImageUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />}
+                          <div className={cn("border-2 border-dashed rounded-xl p-3 text-center text-xs text-stone-500 transition-colors", bannerImageUploading ? "border-accent bg-accent/5" : "border-stone-300 hover:border-accent")}>
+                            {bannerConverting ? (
+                              <div className="flex items-center justify-center gap-2">
+                                <svg className="animate-spin w-3 h-3 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>
+                                <span className="text-accent font-semibold">Convirtiendo...</span>
+                              </div>
+                            ) : bannerImageUploading ? (
+                              <div className="space-y-1">
+                                <div className="text-accent font-semibold">Subiendo... {bannerUploadProgress}%</div>
+                                <div className="w-full bg-stone-200 rounded-full h-1.5 overflow-hidden"><div className="bg-accent h-1.5 rounded-full transition-all" style={{ width: `${bannerUploadProgress}%` }} /></div>
+                              </div>
+                            ) : "Clic o arrastra para subir imagen o video"}
                           </div>
                         </div>
                         {bannerImagePreview && (

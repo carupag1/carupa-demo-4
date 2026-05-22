@@ -825,10 +825,10 @@ export async function registerRoutes(
 
   const uploadBannerImage = multer({
     storage: bannerUploadStorage,
-    limits: { fileSize: 5 * 1024 * 1024 },
+    limits: { fileSize: 100 * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
-      if (file.mimetype.startsWith("image/")) cb(null, true);
-      else cb(new Error("Solo se permiten imágenes"));
+      if (file.mimetype.startsWith("image/") || file.mimetype.startsWith("video/")) cb(null, true);
+      else cb(new Error("Solo se permiten imágenes o videos"));
     }
   });
 
@@ -840,10 +840,19 @@ export async function registerRoutes(
     try { res.json(readBanners().filter((b: any) => b.activo)); } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
-  app.post("/api/banners/upload-image", uploadBannerImage.single("image"), (req: any, res) => {
+  app.post("/api/banners/upload-image", uploadBannerImage.single("image"), async (req: any, res) => {
     try {
-      if (!req.file) return res.status(400).json({ error: "No se recibió imagen" });
-      res.json({ url: `/images/banners/${req.file.filename}` });
+      if (!req.file) return res.status(400).json({ error: "No se recibió archivo" });
+      if (req.file.mimetype.startsWith("video/")) {
+        const inputPath = req.file.path;
+        const outputFilename = req.file.filename.replace(/\.[^.]+$/, "") + "_h264.mp4";
+        const outputPath = path.join(path.dirname(inputPath), outputFilename);
+        await transcodeToH264(inputPath, outputPath);
+        fs.unlinkSync(inputPath);
+        res.json({ url: `/images/banners/${outputFilename}`, type: "video" });
+      } else {
+        res.json({ url: `/images/banners/${req.file.filename}`, type: "image" });
+      }
     } catch (e: any) { res.status(500).json({ error: e.message }); }
   });
 
@@ -1240,7 +1249,7 @@ export async function registerRoutes(
 
   app.post("/api/addons", (req, res) => {
     try {
-      const { title, price, description, details } = req.body;
+      const { title, price, description, details, allowMultiple, maxQuantity } = req.body;
       if (!title || price === undefined) return res.status(400).json({ error: "Título y precio requeridos" });
       const addons = readAddons();
       const newAddon = {
@@ -1249,6 +1258,8 @@ export async function registerRoutes(
         price: Number(price),
         description: description || "",
         details: details || [],
+        allowMultiple: allowMultiple === true,
+        maxQuantity: allowMultiple ? (Number(maxQuantity) || 10) : 1,
         media: []
       };
       addons.push(newAddon);
@@ -1262,7 +1273,7 @@ export async function registerRoutes(
   app.put("/api/addons/:id", (req, res) => {
     try {
       const { id } = req.params;
-      const { title, price, description, details, media } = req.body;
+      const { title, price, description, details, media, allowMultiple, maxQuantity } = req.body;
       const addons = readAddons();
       const idx = addons.findIndex((a: any) => a.id === id);
       if (idx === -1) return res.status(404).json({ error: "Adicional no encontrado" });
@@ -1272,6 +1283,8 @@ export async function registerRoutes(
         price: price !== undefined ? Number(price) : addons[idx].price,
         description: description ?? addons[idx].description,
         details: details ?? addons[idx].details,
+        allowMultiple: allowMultiple !== undefined ? allowMultiple === true : (addons[idx].allowMultiple ?? false),
+        maxQuantity: allowMultiple !== undefined ? (allowMultiple ? (Number(maxQuantity) || 10) : 1) : (addons[idx].maxQuantity ?? 1),
         media: media ?? addons[idx].media ?? []
       };
       writeAddons(addons);

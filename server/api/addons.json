@@ -9,6 +9,8 @@
       "Iluminación especial",
       "Personalización del espacio"
     ],
+    "allowMultiple": false,
+    "maxQuantity": 1,
     "media": [
       {
         "type": "video",
@@ -26,6 +28,8 @@
       "Servicio a la mesa",
       "Solicitar con anticipación"
     ],
+    "allowMultiple": true,
+    "maxQuantity": 6,
     "media": [
       {
         "type": "video",
@@ -43,6 +47,8 @@
       "Acompañamiento del mayordomo",
       "Sujeto a condiciones climáticas"
     ],
+    "allowMultiple": true,
+    "maxQuantity": 6,
     "media": [
       {
         "type": "video",
@@ -59,7 +65,9 @@
       "Equipo proporcionado",
       "Instrucción básica incluida",
       "Solo para mayores de edad"
-    ]
+    ],
+    "allowMultiple": true,
+    "maxQuantity": 6
   },
   {
     "id": "fogata",
@@ -71,6 +79,8 @@
       "Masmelos para dos",
       "Momento perfecto bajo las estrellas"
     ],
+    "allowMultiple": false,
+    "maxQuantity": 1,
     "media": [
       {
         "type": "video",
@@ -86,6 +96,8 @@
     "details": [
       "Valor por trayecto para dos personas"
     ],
+    "allowMultiple": true,
+    "maxQuantity": 10,
     "media": []
   },
   {
@@ -95,6 +107,8 @@
     "description": "* Sale del Terminal Salitre\n* Pasa por Av. Boyacá y Portal de la 170\n* Empresa: Rápido El Carmen (ruta Ubaté)",
     "details": [
       "Valor por persona"
-    ]
+    ],
+    "allowMultiple": true,
+    "maxQuantity": 10
   }
 ]

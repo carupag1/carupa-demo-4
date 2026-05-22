@@ -141,6 +141,8 @@ export default function BookingPage() {
   const [showPolicies, setShowPolicies] = useState(false);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
+  const [addonQuantities, setAddonQuantities] = useState<Record<string, number>>({});
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string | null>(null);
   const [isBooking, setIsBooking] = useState(false);
   const [bookingRef, setBookingRef] = useState<string | null>(null);
   const [showSuccess, setShowSuccess] = useState(false);
@@ -311,7 +313,10 @@ export default function BookingPage() {
     return (selectedPlan.precios as any)[dateCategory] || 0;
   }, [selectedCampingId, selectedPlan, pricingConfig, dateCategory, nights]);
 
-  const addonsTotal = dynamicAddons.filter(a => selectedAddons.includes(a.id)).reduce((acc, curr) => acc + curr.price, 0);
+  const addonsTotal = dynamicAddons.filter(a => selectedAddons.includes(a.id)).reduce((acc, curr) => {
+    const qty = (curr as any).allowMultiple ? (addonQuantities[curr.id] || 1) : 1;
+    return acc + curr.price * qty;
+  }, 0);
   const extraPersonsTotal = isFamiliarMode ? extraPersons * (pricingConfig?.persona_adicional || 100000) : 0;
   const total = totalBase + addonsTotal + extraPersonsTotal;
   const deposit = Math.round(total * 0.5);
@@ -373,6 +378,19 @@ export default function BookingPage() {
     setSelectedAddons(prev =>
       prev.includes(addonId) ? prev.filter(id => id !== addonId) : [...prev, addonId]
     );
+    setAddonQuantities(prev => ({ ...prev, [addonId]: prev[addonId] || 1 }));
+  };
+
+  const handleAddonQty = (addonId: string, delta: number, maxQty: number) => {
+    setAddonQuantities(prev => {
+      const current = prev[addonId] || 0;
+      const newQty = Math.max(0, Math.min(maxQty, current + delta));
+      setSelectedAddons(sa =>
+        newQty > 0 && !sa.includes(addonId) ? [...sa, addonId] :
+        newQty === 0 ? sa.filter(id => id !== addonId) : sa
+      );
+      return { ...prev, [addonId]: newQty };
+    });
   };
 
   // ── Bank info ────────────────────────────────────────────────────────────
@@ -410,7 +428,10 @@ export default function BookingPage() {
 
   const generateBookingImage = (): Promise<string> => {
     return new Promise((resolve) => {
-      const activeAddonNames = dynamicAddons.filter(a => selectedAddons.includes(a.id)).map(a => a.title);
+      const activeAddonNames = dynamicAddons.filter(a => selectedAddons.includes(a.id)).map(a => {
+        const qty = (a as any).allowMultiple ? (addonQuantities[a.id] || 1) : 1;
+        return qty > 1 ? `${a.title} ×${qty}` : a.title;
+      });
       const addonsBlockH = activeAddonNames.length > 0 ? 60 + activeAddonNames.length * 28 : 0;
       const W = 800;
 
@@ -628,7 +649,12 @@ export default function BookingPage() {
           fecha_inicio: range.from ? format(range.from, "yyyy-MM-dd") : "",
           fecha_fin: range.to ? format(range.to, "yyyy-MM-dd") : "",
           adicionales: [
-            ...selectedAddons,
+            ...dynamicAddons
+              .filter(a => selectedAddons.includes(a.id))
+              .map(a => {
+                const qty = (a as any).allowMultiple ? (addonQuantities[a.id] || 1) : 1;
+                return qty > 1 ? `${a.title} ×${qty}` : a.title;
+              }),
             ...(isFamiliarMode && extraPersons > 0 ? [`${extraPersons} persona(s) adicional(es)`] : [])
           ],
           total: total,
@@ -1071,41 +1097,70 @@ export default function BookingPage() {
                       <h2 className="text-xl font-serif">Adicionales (Opcional)</h2>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {dynamicAddons.map((addon) => (
-                        <div key={addon.id} className={cn("flex flex-col p-5 rounded-3xl border transition-all",
-                          selectedAddons.includes(addon.id) ? "border-accent bg-accent/5" : "border-stone-100 bg-stone-50/30 hover:bg-white")}>
-                          <div className="flex items-center gap-4 cursor-pointer" onClick={() => handleAddonToggle(addon.id)}>
-                            <Checkbox checked={selectedAddons.includes(addon.id)} onCheckedChange={() => handleAddonToggle(addon.id)} className="rounded-full border-stone-200" />
-                            <div className="flex-grow">
-                              <h3 className="text-sm font-bold">{addon.title}</h3>
-                              <p className="text-[10px] text-stone-500">{addon.description}</p>
+                      {dynamicAddons.map((addon) => {
+                        const addonExt = addon as any;
+                        const isSelected = selectedAddons.includes(addon.id);
+                        const qty = addonExt.allowMultiple ? (addonQuantities[addon.id] || 0) : (isSelected ? 1 : 0);
+                        return (
+                          <div key={addon.id} className={cn("flex flex-col p-5 rounded-3xl border transition-all",
+                            isSelected ? "border-accent bg-accent/5" : "border-stone-100 bg-stone-50/30 hover:bg-white")}>
+                            <div className="flex items-center gap-4">
+                              {addonExt.allowMultiple ? (
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    onClick={() => handleAddonQty(addon.id, -1, addonExt.maxQuantity || 10)}
+                                    disabled={qty === 0}
+                                    className="w-7 h-7 rounded-full border border-stone-200 flex items-center justify-center text-stone-500 hover:bg-stone-100 disabled:opacity-30 text-sm font-bold leading-none"
+                                  >−</button>
+                                  <span className={cn("w-6 text-center text-sm font-bold", qty > 0 ? "text-accent" : "text-stone-300")}>{qty}</span>
+                                  <button
+                                    onClick={() => handleAddonQty(addon.id, 1, addonExt.maxQuantity || 10)}
+                                    disabled={qty >= (addonExt.maxQuantity || 10)}
+                                    className="w-7 h-7 rounded-full bg-accent/10 border border-accent/30 flex items-center justify-center text-accent hover:bg-accent/20 disabled:opacity-30 text-sm font-bold leading-none"
+                                  >+</button>
+                                </div>
+                              ) : (
+                                <Checkbox checked={isSelected} onCheckedChange={() => handleAddonToggle(addon.id)} className="rounded-full border-stone-200" />
+                              )}
+                              <div className={cn("flex-grow", !addonExt.allowMultiple && "cursor-pointer")} onClick={() => !addonExt.allowMultiple && handleAddonToggle(addon.id)}>
+                                <h3 className="text-sm font-bold">{addon.title}</h3>
+                                <p className="text-[10px] text-stone-500">{addon.description}</p>
+                                {addonExt.allowMultiple && (
+                                  <p className="text-[9px] text-stone-400 mt-0.5">c/u · máx. {addonExt.maxQuantity || 10}</p>
+                                )}
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span className="text-xs font-bold text-stone-400">${addon.price.toLocaleString()}</span>
+                                {addonExt.allowMultiple && qty > 1 && (
+                                  <p className="text-[10px] font-bold text-accent">${(addon.price * qty).toLocaleString()}</p>
+                                )}
+                              </div>
                             </div>
-                            <span className="text-xs font-bold text-stone-400">${addon.price.toLocaleString()}</span>
+                            {addon.details && (
+                              <div className="mt-4 pt-4 border-t border-stone-100">
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <Button variant="ghost" size="sm" className="h-7 text-[10px] uppercase tracking-widest font-bold text-accent hover:text-accent hover:bg-accent/10 px-0">
+                                      <Info className="w-3 h-3 mr-1.5" /> Ver detalles
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-64 p-4 rounded-2xl shadow-xl border-stone-100">
+                                    <h4 className="text-xs font-bold uppercase tracking-widest text-primary mb-3">¿Qué incluye?</h4>
+                                    <ul className="space-y-2">
+                                      {addon.details.map((detail, idx) => (
+                                        <li key={idx} className="flex items-start gap-2 text-[11px] text-stone-600">
+                                          <div className="w-1 h-1 rounded-full bg-accent mt-1.5 shrink-0" />
+                                          {detail}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </PopoverContent>
+                                </Popover>
+                              </div>
+                            )}
                           </div>
-                          {addon.details && (
-                            <div className="mt-4 pt-4 border-t border-stone-100">
-                              <Popover>
-                                <PopoverTrigger asChild>
-                                  <Button variant="ghost" size="sm" className="h-7 text-[10px] uppercase tracking-widest font-bold text-accent hover:text-accent hover:bg-accent/10 px-0">
-                                    <Info className="w-3 h-3 mr-1.5" /> Ver detalles
-                                  </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-64 p-4 rounded-2xl shadow-xl border-stone-100">
-                                  <h4 className="text-xs font-bold uppercase tracking-widest text-primary mb-3">¿Qué incluye?</h4>
-                                  <ul className="space-y-2">
-                                    {addon.details.map((detail, idx) => (
-                                      <li key={idx} className="flex items-start gap-2 text-[11px] text-stone-600">
-                                        <div className="w-1 h-1 rounded-full bg-accent mt-1.5 shrink-0" />
-                                        {detail}
-                                      </li>
-                                    ))}
-                                  </ul>
-                                </PopoverContent>
-                              </Popover>
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                     <button onClick={handleBack} className="flex items-center gap-1 text-xs text-stone-400 hover:text-accent transition-colors mt-2">
                       <ChevronLeft className="w-4 h-4" /> Volver a fechas
@@ -1146,8 +1201,16 @@ export default function BookingPage() {
                       <p className="text-xs text-stone-400 font-mono bg-stone-50 px-4 py-2 rounded-xl">REFERENCIA: {bookingRef}</p>
                     </div>
 
+                    {/* ── Business info ──────────────────────────────── */}
+                    <div className="bg-primary/5 border border-primary/15 rounded-3xl p-5 max-w-md mx-auto text-center space-y-1">
+                      <p className="font-bold text-primary text-lg">Carupa Glamping ✨</p>
+                      <p className="text-sm text-stone-600">Titular: <span className="font-semibold">Robinson Galvis</span></p>
+                      <p className="text-xs text-stone-400">RNT (Registro Nacional de Turismo) <span className="font-semibold text-stone-500">87112</span></p>
+                    </div>
+
+                    {/* ── Transfer methods ───────────────────────────── */}
                     <div className="bg-stone-50 p-6 rounded-3xl border border-stone-200 max-w-md mx-auto space-y-4">
-                      <h3 className="font-bold text-primary text-center text-lg mb-2">📲 Métodos de Pago</h3>
+                      <h3 className="font-bold text-primary text-center text-lg mb-2">📲 Transferencia Bancaria</h3>
                       {paymentMethods.map(({ id, label, value, logo, accentColor, logoBg, border }) => (
                         <div key={id} className="flex justify-between items-center bg-white p-4 rounded-2xl border border-stone-100 shadow-sm">
                           <div className="flex items-center gap-3">
@@ -1155,11 +1218,7 @@ export default function BookingPage() {
                               className="rounded-xl overflow-hidden shrink-0 flex items-center justify-center"
                               style={{ background: logoBg, border, width: 72, height: 44 }}
                             >
-                              <img
-                                src={logo}
-                                alt={label}
-                                className="w-full h-full object-contain"
-                              />
+                              <img src={logo} alt={label} className="w-full h-full object-contain" />
                             </div>
                             <div>
                               <p className="text-[11px] uppercase tracking-wider font-bold" style={{ color: accentColor }}>{label}</p>
@@ -1175,12 +1234,87 @@ export default function BookingPage() {
                         <p className="text-xs font-bold text-accent uppercase tracking-wider mb-1">Monto a transferir (anticipo 50%)</p>
                         <p className="text-3xl font-bold text-primary">${deposit.toLocaleString()} COP</p>
                       </div>
-                      <p className="text-[10px] text-stone-400 text-center italic">Realiza la transferencia a cualquiera de los métodos indicados y sube el comprobante.</p>
+                      <p className="text-[10px] text-stone-400 text-center italic">Transfiere a cualquiera de los métodos y sube el comprobante abajo.</p>
                     </div>
 
+                    {/* ── Link / Financing methods ───────────────────── */}
+                    <div className="bg-stone-50 p-6 rounded-3xl border border-stone-200 max-w-md mx-auto space-y-4">
+                      <h3 className="font-bold text-primary text-center text-lg mb-2">🔗 Pago con Enlace / Financiamiento</h3>
+                      <p className="text-[11px] text-stone-400 text-center -mt-2">Si prefieres pagar con tarjeta, PSE o cuotas, solicítalo por WhatsApp.</p>
+
+                      {/* Bold card */}
+                      <div className="bg-white p-4 rounded-2xl border border-stone-100 shadow-sm space-y-3">
+                        <div className="flex items-center gap-3">
+                          <div className="rounded-xl shrink-0 flex items-center justify-center bg-[#1A1A2E] overflow-hidden" style={{ width: 72, height: 44 }}>
+                            <span className="text-white font-extrabold text-lg tracking-tight">bold.</span>
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-xs font-bold uppercase tracking-wider text-[#6C47FF]">Tarjeta / PSE</p>
+                            <p className="text-sm font-semibold text-stone-700">Link de pago Bold</p>
+                            <p className="text-[10px] text-stone-400">Recargo del 8% sobre el total</p>
+                          </div>
+                        </div>
+                        <a
+                          href={(() => {
+                            const alojamiento = isFamiliarMode ? `Domo Familiar (${2 + extraPersons} personas)` : (selectedCamping?.name || "---");
+                            const msg = encodeURIComponent(
+                              `¡Hola! 🌿 Quiero pagar mi reserva en Carupa Glamping con Tarjeta o PSE (Bold).\n\n` +
+                              `📋 Datos de mi reserva:\n` +
+                              `🔖 Referencia: ${bookingRef}\n` +
+                              `👤 Nombre: ${fullName}\n` +
+                              `🏕️ Domo: ${alojamiento}\n` +
+                              `📅 Fechas: ${range.from ? format(range.from, "dd/MM/yyyy") : ""} – ${range.to ? format(range.to, "dd/MM/yyyy") : ""}\n` +
+                              `💰 Anticipo (50%): $${deposit.toLocaleString()} COP\n\n` +
+                              `¿Podrían enviarme el link de pago Bold? 🙏`
+                            );
+                            return `https://wa.me/573103272630?text=${msg}`;
+                          })()}
+                          target="_blank" rel="noopener noreferrer"
+                          className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#6C47FF] hover:bg-[#5835e0] text-white text-sm font-bold transition-colors"
+                        >
+                          <MessageCircle className="w-4 h-4" /> Solicitar enlace Bold por WhatsApp
+                        </a>
+                      </div>
+
+                      {/* Addi card */}
+                      <div className="bg-white p-4 rounded-2xl border border-stone-100 shadow-sm space-y-3">
+                        <div className="flex items-center gap-3">
+                          <div className="rounded-xl shrink-0 flex items-center justify-center bg-[#FF4F17] overflow-hidden" style={{ width: 72, height: 44 }}>
+                            <span className="text-white font-extrabold text-lg tracking-tight">addi</span>
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-xs font-bold uppercase tracking-wider text-[#FF4F17]">Cupo Addi</p>
+                            <p className="text-sm font-semibold text-stone-700">Financiamiento total</p>
+                            <p className="text-[10px] text-stone-400">Paga la totalidad en cuotas</p>
+                          </div>
+                        </div>
+                        <a
+                          href={(() => {
+                            const alojamiento = isFamiliarMode ? `Domo Familiar (${2 + extraPersons} personas)` : (selectedCamping?.name || "---");
+                            const msg = encodeURIComponent(
+                              `¡Hola! 🌿 Quiero financiar mi reserva en Carupa Glamping con Cupo Addi.\n\n` +
+                              `📋 Datos de mi reserva:\n` +
+                              `🔖 Referencia: ${bookingRef}\n` +
+                              `👤 Nombre: ${fullName}\n` +
+                              `🏕️ Domo: ${alojamiento}\n` +
+                              `📅 Fechas: ${range.from ? format(range.from, "dd/MM/yyyy") : ""} – ${range.to ? format(range.to, "dd/MM/yyyy") : ""}\n` +
+                              `💰 Total de la reserva: $${total.toLocaleString()} COP\n\n` +
+                              `¿Pueden ayudarme con el proceso de financiamiento con Addi? 🙏`
+                            );
+                            return `https://wa.me/573103272630?text=${msg}`;
+                          })()}
+                          target="_blank" rel="noopener noreferrer"
+                          className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-[#FF4F17] hover:bg-[#e04012] text-white text-sm font-bold transition-colors"
+                        >
+                          <MessageCircle className="w-4 h-4" /> Aplicar con Addi por WhatsApp
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* ── Receipt upload ─────────────────────────────── */}
                     <div className="bg-white p-6 rounded-3xl border border-stone-200 max-w-md mx-auto space-y-4">
                       <h3 className="font-bold text-primary flex items-center gap-2"><Upload className="w-5 h-5" /> Subir Comprobante de Pago</h3>
-                      <p className="text-xs text-stone-500">Una vez realizado el pago, sube la captura o imagen de tu transacción.</p>
+                      <p className="text-xs text-stone-500">Si pagaste por transferencia, sube la captura de tu transacción para confirmar.</p>
                       <div className="relative">
                         <input type="file" accept="image/*" onChange={handleReceiptUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
                         <div className={cn("border-2 border-dashed rounded-2xl p-8 text-center transition-all",
@@ -1247,11 +1381,15 @@ export default function BookingPage() {
 
                   {dynamicAddons.filter(a => selectedAddons.includes(a.id)).length > 0 && (
                     <div className="space-y-1 pt-2 border-t border-white/10">
-                      {dynamicAddons.filter(a => selectedAddons.includes(a.id)).map(a => (
-                        <div key={a.id} className="flex justify-between text-[11px] text-white/50">
-                          <span>{a.title}</span><span>+${a.price.toLocaleString()}</span>
-                        </div>
-                      ))}
+                      {dynamicAddons.filter(a => selectedAddons.includes(a.id)).map(a => {
+                        const qty = (a as any).allowMultiple ? (addonQuantities[a.id] || 1) : 1;
+                        return (
+                          <div key={a.id} className="flex justify-between text-[11px] text-white/50">
+                            <span>{qty > 1 ? `${a.title} ×${qty}` : a.title}</span>
+                            <span>+${(a.price * qty).toLocaleString()}</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 
