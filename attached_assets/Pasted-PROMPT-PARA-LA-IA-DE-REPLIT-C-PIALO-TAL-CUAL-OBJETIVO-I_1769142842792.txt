@@ -1,0 +1,126 @@
+PROMPT PARA LA IA DE REPLIT (CÓPIALO TAL CUAL)
+OBJETIVO
+
+Integrar pagos con Bold en el proyecto existente, usando PHP en backend y el flujo actual de reservas.
+
+CONTEXTO DEL PROYECTO
+
+El backend está en la carpeta server/api
+
+Ya existe la carpeta server/api/bold
+
+La base de datos es server/api/reservas.db
+
+Las reservas se crean desde crear-reserva.php
+
+El panel admin ya maneja estados de reserva (marcar-saldo-pagado.php, marcar-completada.php)
+
+El frontend inicia pagos desde BookingPage.tsx
+
+REGLAS IMPORTANTES
+
+NO crear nuevas bases de datos
+
+NO usar librerías externas
+
+NO romper endpoints existentes
+
+NO exponer la secret key en frontend
+
+Todo el pago debe asociarse a una reserva existente
+
+PASO 1 — ENDPOINT PARA INICIAR PAGO (BACKEND)
+
+Crea un endpoint:
+
+server/api/bold/crear-pago.php
+
+
+Este endpoint debe:
+
+Recibir JSON con:
+
+reserva_id
+
+monto
+
+email
+
+Validar que la reserva exista en reservas.db
+
+Crear un pago en Bold API
+
+Guardar en la reserva:
+
+referencia de pago
+
+estado = pendiente_pago
+
+Devolver al frontend la URL de pago de Bold
+
+PASO 2 — WEBHOOK DE BOLD (BACKEND)
+
+Usar el archivo existente:
+
+server/api/webhook-bold.php
+
+
+El webhook debe:
+
+Recibir eventos JSON desde Bold
+
+Validar la firma del webhook
+
+Si el pago es APPROVED:
+
+Marcar la reserva como pagada
+
+Marcar anticipo o saldo según el monto
+
+Si es REJECTED o FAILED, no modificar la reserva
+
+Responder siempre con { success: true }
+
+PASO 3 — FRONTEND
+
+En BookingPage.tsx:
+
+Al confirmar reserva, llamar a /api/bold/crear-pago.php
+
+Enviar:
+
+reserva_id
+
+monto_anticipo
+
+email
+
+Redirigir automáticamente a la URL devuelta por Bold
+
+PASO 4 — SEGURIDAD
+
+Usar variables de entorno:
+
+BOLD_SECRET_KEY
+
+BOLD_WEBHOOK_SECRET
+
+Nunca exponerlas en frontend
+
+PASO 5 — URL DEL WEBHOOK
+
+El webhook debe quedar accesible en:
+
+https://TU_DOMINIO/api/webhook-bold.php
+
+RESULTADO ESPERADO
+
+Flujo completo de pago con Bold
+
+Reserva bloquea fechas antes del pago
+
+Pago confirmado actualiza reserva automáticamente
+
+Admin puede ver reservas pagadas
+
+Implementa esto respetando estrictamente la estructura actual del proyecto.
