@@ -360,6 +360,8 @@ export default function AdminDashboard() {
   const [campingForm, setCampingForm] = useState({ name: "", description: "", features: [] as string[], includes: [] as string[], newFeature: "", newInclude: "" });
   const [campingSaving, setCampingSaving] = useState(false);
   const [isUploadingCampingImage, setIsUploadingCampingImage] = useState(false);
+  const [campingUploadProgress, setCampingUploadProgress] = useState(0);
+  const [campingConverting, setCampingConverting] = useState(false);
 
   const fetchAdminCampings = () => fetch("/api/campings").then(r => r.json()).then(d => { if (Array.isArray(d)) setAdminCampings(d); }).catch(() => {});
 
@@ -384,16 +386,47 @@ export default function AdminDashboard() {
     finally { setCampingSaving(false); }
   };
 
-  const handleCampingImageUpload = async (campingId: number, file: File) => {
+  const handleCampingImageUpload = (campingId: number, file: File) => {
+    const isVideo = file.type.startsWith("video/");
     setIsUploadingCampingImage(true);
-    try {
-      const formData = new FormData(); formData.append("image", file);
-      const res = await fetch(`/api/campings/${campingId}/image`, { method: "POST", body: formData });
-      const data = await res.json();
-      if (res.ok) { toast({ title: "Foto subida correctamente" }); fetchAdminCampings(); if (editingCamping?.id === campingId) setEditingCamping(data.camping); }
-      else toast({ title: "Error", description: data.error, variant: "destructive" });
-    } catch { toast({ title: "Error al subir imagen", variant: "destructive" }); }
-    finally { setIsUploadingCampingImage(false); }
+    setCampingUploadProgress(0);
+    setCampingConverting(false);
+    const formData = new FormData();
+    formData.append("image", file);
+    const xhr = new XMLHttpRequest();
+    xhr.upload.addEventListener("progress", (ev) => {
+      if (ev.lengthComputable) {
+        const pct = Math.round((ev.loaded / ev.total) * 100);
+        setCampingUploadProgress(pct);
+        if (pct === 100 && isVideo) setCampingConverting(true);
+      }
+    });
+    xhr.addEventListener("load", () => {
+      try {
+        const data = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          toast({ title: isVideo ? "Video procesado y subido" : "Foto subida correctamente" });
+          fetchAdminCampings();
+          if (editingCamping?.id === campingId) setEditingCamping(data.camping);
+        } else {
+          toast({ title: "Error", description: data.error, variant: "destructive" });
+        }
+      } catch { toast({ title: "Error al procesar respuesta", variant: "destructive" }); }
+      finally {
+        setIsUploadingCampingImage(false);
+        setCampingUploadProgress(0);
+        setCampingConverting(false);
+      }
+    });
+    xhr.addEventListener("error", () => {
+      toast({ title: "Error al subir archivo", variant: "destructive" });
+      setIsUploadingCampingImage(false);
+      setCampingUploadProgress(0);
+      setCampingConverting(false);
+    });
+    xhr.withCredentials = true;
+    xhr.open("POST", `/api/campings/${campingId}/image`);
+    xhr.send(formData);
   };
 
   const handleDeleteCampingImage = async (campingId: number, imageUrl: string) => {
@@ -1981,10 +2014,30 @@ export default function AdminDashboard() {
                             </div>
                           );
                         })}
-                        <label className="aspect-square rounded-xl border-2 border-dashed border-stone-300 flex flex-col items-center justify-center cursor-pointer hover:border-primary/50 transition-colors bg-stone-50">
-                          <Camera className="w-5 h-5 text-stone-400 mb-1" />
-                          <span className="text-[10px] text-stone-400">{isUploadingCampingImage ? "Subiendo..." : "Subir foto"}</span>
-                          <input type="file" accept="image/*" className="hidden" disabled={isUploadingCampingImage} onChange={e => { const f = e.target.files?.[0]; if (f) handleCampingImageUpload(editingCamping.id, f); }} />
+                        <label className={cn("aspect-square rounded-xl border-2 border-dashed flex flex-col items-center justify-center transition-colors bg-stone-50", isUploadingCampingImage ? "border-accent bg-accent/5 cursor-not-allowed" : "border-stone-300 cursor-pointer hover:border-primary/50")}>
+                          {campingConverting ? (
+                            <>
+                              <svg className="animate-spin w-5 h-5 text-accent mb-1" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                              </svg>
+                              <span className="text-[10px] text-accent font-semibold">Convirtiendo...</span>
+                            </>
+                          ) : isUploadingCampingImage ? (
+                            <>
+                              <Camera className="w-5 h-5 text-accent mb-1" />
+                              <span className="text-[10px] text-accent font-semibold">{campingUploadProgress}%</span>
+                              <div className="w-8 bg-stone-200 rounded-full h-1 mt-1 overflow-hidden">
+                                <div className="bg-accent h-1 rounded-full transition-all duration-200" style={{ width: `${campingUploadProgress}%` }} />
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <Camera className="w-5 h-5 text-stone-400 mb-1" />
+                              <span className="text-[10px] text-stone-400">Subir foto/video</span>
+                            </>
+                          )}
+                          <input type="file" accept="image/*,video/*" className="hidden" disabled={isUploadingCampingImage} onChange={e => { const f = e.target.files?.[0]; if (f) handleCampingImageUpload(editingCamping.id, f); e.target.value = ""; }} />
                         </label>
                       </div>
                     </div>

@@ -1380,13 +1380,26 @@ export async function registerRoutes(
       cb(null, `camping-${Date.now()}${ext}`);
     }
   });
-  const campingUpload = multer({ storage: campingImageStorage, limits: { fileSize: 10 * 1024 * 1024 } });
+  const campingUpload = multer({
+    storage: campingImageStorage,
+    limits: { fileSize: 100 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+      if (file.mimetype.startsWith("image/") || file.mimetype.startsWith("video/")) cb(null, true);
+      else cb(new Error("Solo se permiten imágenes y videos"));
+    }
+  });
 
-  app.post("/api/campings/:id/image", campingUpload.single("image"), (req, res) => {
+  app.post("/api/campings/:id/image", campingUpload.single("image"), async (req, res) => {
     try {
       const { id } = req.params;
-      if (!req.file) return res.status(400).json({ error: "No se recibió imagen" });
-      const imageUrl = `/images/campings/${req.file.filename}`;
+      if (!req.file) return res.status(400).json({ error: "No se recibió archivo" });
+      let filename = req.file.filename;
+      if (req.file.mimetype.startsWith("video/")) {
+        const inputPath = path.join(process.cwd(), "public", "images", "campings", req.file.filename);
+        const outputPath = await transcodeToH264(inputPath);
+        filename = path.basename(outputPath);
+      }
+      const imageUrl = `/images/campings/${filename}`;
       const campings = readCampings();
       const idx = campings.findIndex((c: any) => c.id === parseInt(id));
       if (idx === -1) return res.status(404).json({ error: "Glamping no encontrado" });
