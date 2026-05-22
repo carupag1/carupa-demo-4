@@ -7,8 +7,23 @@ import path from "path";
 
 const app = express();
 
-app.use("/images", express.static(path.join(process.cwd(), "public", "images")));
-app.use("/uploads", express.static(path.join(process.cwd(), "public", "uploads")));
+const staticOptions = {
+  setHeaders: (res: any, filePath: string) => {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext === ".mov") {
+      res.setHeader("Content-Type", "video/mp4");
+    } else if (ext === ".mp4") {
+      res.setHeader("Content-Type", "video/mp4");
+    } else if (ext === ".webm") {
+      res.setHeader("Content-Type", "video/webm");
+    } else if (ext === ".ogg" || ext === ".ogv") {
+      res.setHeader("Content-Type", "video/ogg");
+    }
+  },
+};
+
+app.use("/images", express.static(path.join(process.cwd(), "public", "images"), staticOptions));
+app.use("/uploads", express.static(path.join(process.cwd(), "public", "uploads"), staticOptions));
 const httpServer = createServer(app);
 
 declare module "http" {

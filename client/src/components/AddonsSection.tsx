@@ -68,11 +68,16 @@ function AddonModal({ addon, index, onClose }: { addon: Addon; index: number; on
             <div className="relative bg-black" style={{ aspectRatio: "16/9" }}>
               {media[mediaIndex].type === "video" ? (
                 <video
-                  src={media[mediaIndex].url}
                   controls
+                  playsInline
+                  preload="metadata"
                   className="w-full h-full object-contain"
                   key={media[mediaIndex].url}
-                />
+                >
+                  <source src={media[mediaIndex].url} type="video/mp4" />
+                  <source src={media[mediaIndex].url} type="video/webm" />
+                  <source src={media[mediaIndex].url} type="video/ogg" />
+                </video>
               ) : (
                 <img
                   src={media[mediaIndex].url}
