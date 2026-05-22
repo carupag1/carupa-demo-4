@@ -6,6 +6,38 @@ import path from "path";
 import fs from "fs";
 import multer from "multer";
 import pg from "pg";
+import { spawn } from "child_process";
+
+async function transcodeToH264(inputPath: string): Promise<string> {
+  const dir = path.dirname(inputPath);
+  const base = path.basename(inputPath, path.extname(inputPath));
+  const outputPath = path.join(dir, `${base}.mp4`);
+
+  return new Promise((resolve, reject) => {
+    const args = [
+      "-i", inputPath,
+      "-c:v", "libx264",
+      "-crf", "23",
+      "-preset", "fast",
+      "-c:a", "aac",
+      "-movflags", "+faststart",
+      "-y",
+      outputPath
+    ];
+    const proc = spawn("ffmpeg", args);
+    proc.on("close", (code) => {
+      if (code === 0) {
+        if (inputPath !== outputPath && fs.existsSync(inputPath)) {
+          fs.unlinkSync(inputPath);
+        }
+        resolve(outputPath);
+      } else {
+        reject(new Error(`ffmpeg exited with code ${code}`));
+      }
+    });
+    proc.on("error", reject);
+  });
+}
 
 const { Pool } = pg;
 
@@ -1249,7 +1281,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/addons/:id/media", uploadAddonMedia.array("files", 20), (req: any, res) => {
+  app.post("/api/addons/:id/media", uploadAddonMedia.array("files", 20), async (req: any, res) => {
     try {
       const { id } = req.params;
       const files: Express.Multer.File[] = req.files || [];
@@ -1259,9 +1291,15 @@ export async function registerRoutes(
       if (idx === -1) return res.status(404).json({ error: "Adicional no encontrado" });
       if (!addons[idx].media) addons[idx].media = [];
       for (const file of files) {
-        const type = file.mimetype.startsWith("video/") ? "video" : "image";
-        const url = `/images/addons/${file.filename}`;
-        addons[idx].media.push({ type, url });
+        const isVideo = file.mimetype.startsWith("video/");
+        let filename = file.filename;
+        if (isVideo) {
+          const inputPath = path.join(process.cwd(), "public", "images", "addons", file.filename);
+          const outputPath = await transcodeToH264(inputPath);
+          filename = path.basename(outputPath);
+        }
+        const url = `/images/addons/${filename}`;
+        addons[idx].media.push({ type: isVideo ? "video" : "image", url });
       }
       writeAddons(addons);
       res.json({ success: true, media: addons[idx].media });
