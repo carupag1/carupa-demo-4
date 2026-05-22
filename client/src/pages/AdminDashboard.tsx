@@ -414,6 +414,8 @@ export default function AdminDashboard() {
   const [addonMedia, setAddonMedia] = useState<AdminAddonMedia[]>([]);
   const [addonMediaUploading, setAddonMediaUploading] = useState(false);
   const [addonUploadProgress, setAddonUploadProgress] = useState(0);
+  const [addonConverting, setAddonConverting] = useState(false);
+  const [addonUploadHasVideo, setAddonUploadHasVideo] = useState(false);
   const [addonFormError, setAddonFormError] = useState<string | null>(null);
   const [addonSaving, setAddonSaving] = useState(false);
 
@@ -500,13 +502,20 @@ export default function AdminDashboard() {
     if (!e.target.files?.length || !editingAddon) return;
     const files = Array.from(e.target.files);
     e.target.value = "";
+    const hasVideo = files.some(f => f.type.startsWith("video/"));
     setAddonMediaUploading(true);
     setAddonUploadProgress(0);
+    setAddonConverting(false);
+    setAddonUploadHasVideo(hasVideo);
     const formData = new FormData();
     files.forEach(f => formData.append("files", f));
     const xhr = new XMLHttpRequest();
     xhr.upload.addEventListener("progress", (ev) => {
-      if (ev.lengthComputable) setAddonUploadProgress(Math.round((ev.loaded / ev.total) * 100));
+      if (ev.lengthComputable) {
+        const pct = Math.round((ev.loaded / ev.total) * 100);
+        setAddonUploadProgress(pct);
+        if (pct === 100 && hasVideo) setAddonConverting(true);
+      }
     });
     xhr.addEventListener("load", () => {
       try {
@@ -514,17 +523,24 @@ export default function AdminDashboard() {
         if (xhr.status >= 200 && xhr.status < 300) {
           setAddonMedia(data.media);
           fetchAdminAddons();
-          toast({ title: files.length === 1 ? "Archivo subido" : `${files.length} archivos subidos` });
+          toast({ title: hasVideo ? "Video procesado y subido" : (files.length === 1 ? "Archivo subido" : `${files.length} archivos subidos`) });
         } else {
           toast({ title: "Error al subir", description: data.error, variant: "destructive" });
         }
       } catch { toast({ title: "Error al procesar respuesta", variant: "destructive" }); }
-      finally { setAddonMediaUploading(false); setAddonUploadProgress(0); }
+      finally {
+        setAddonMediaUploading(false);
+        setAddonUploadProgress(0);
+        setAddonConverting(false);
+        setAddonUploadHasVideo(false);
+      }
     });
     xhr.addEventListener("error", () => {
       toast({ title: "Error de conexión", variant: "destructive" });
       setAddonMediaUploading(false);
       setAddonUploadProgress(0);
+      setAddonConverting(false);
+      setAddonUploadHasVideo(false);
     });
     xhr.withCredentials = true;
     xhr.open("POST", `/api/addons/${editingAddon.id}/media`);
@@ -2089,7 +2105,21 @@ export default function AdminDashboard() {
                             <input type="file" accept="image/*,video/*" multiple onChange={handleAddonMediaUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
                           )}
                           <div className={cn("border-2 border-dashed rounded-xl p-4 text-center text-xs text-stone-500 transition-colors", addonMediaUploading ? "border-accent bg-accent/5" : "border-stone-300 hover:border-primary")}>
-                            {addonMediaUploading ? (
+                            {addonConverting ? (
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-center gap-2">
+                                  <svg className="animate-spin w-4 h-4 text-accent" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                                  </svg>
+                                  <span className="text-xs font-semibold text-accent">Convirtiendo video...</span>
+                                </div>
+                                <div className="w-full bg-stone-200 rounded-full h-2 overflow-hidden">
+                                  <div className="bg-accent h-2 rounded-full animate-pulse" style={{ width: "100%" }} />
+                                </div>
+                                <div className="text-[10px] text-stone-400">Optimizando para web, puede tomar unos segundos</div>
+                              </div>
+                            ) : addonMediaUploading ? (
                               <div className="space-y-2">
                                 <div className="text-xs font-semibold text-accent">Subiendo... {addonUploadProgress}%</div>
                                 <div className="w-full bg-stone-200 rounded-full h-2 overflow-hidden">
