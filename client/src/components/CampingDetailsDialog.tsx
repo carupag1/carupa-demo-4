@@ -61,11 +61,22 @@ export function CampingDetailsDialog({ camping, range, children }: CampingDetail
             <div className="flex h-full">
               {camping.images.map((src, index) => (
                 <div className="flex-[0_0_100%] min-w-0 h-full relative" key={index}>
-                  <img 
-                    src={src} 
-                    alt={`${camping.name} - ${index + 1}`} 
-                    className="w-full h-full object-cover"
-                  />
+                  {/\.(mp4|mov|webm|ogg)(\?.*)?$/i.test(src) ? (
+                    <video
+                      src={src}
+                      className="w-full h-full object-cover"
+                      autoPlay
+                      muted
+                      loop
+                      playsInline
+                    />
+                  ) : (
+                    <img 
+                      src={src} 
+                      alt={`${camping.name} - ${index + 1}`} 
+                      className="w-full h-full object-cover"
+                    />
+                  )}
                 </div>
               ))}
             </div>

@@ -29,11 +29,22 @@ function ModalCarousel({ images, name }: { images: string[]; name: string }) {
       <div className="flex">
         {images.map((src, i) => (
           <div key={i} className="flex-[0_0_100%] min-w-0">
-            <img
-              src={src}
-              alt={`${name} - ${i + 1}`}
-              className="w-full h-64 md:h-80 object-cover"
-            />
+            {/\.(mp4|mov|webm|ogg)(\?.*)?$/i.test(src) ? (
+              <video
+                src={src}
+                className="w-full h-64 md:h-80 object-cover"
+                autoPlay
+                muted
+                loop
+                playsInline
+              />
+            ) : (
+              <img
+                src={src}
+                alt={`${name} - ${i + 1}`}
+                className="w-full h-64 md:h-80 object-cover"
+              />
+            )}
           </div>
         ))}
       </div>

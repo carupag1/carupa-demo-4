@@ -2007,9 +2007,14 @@ export default function AdminDashboard() {
                       <div className="grid grid-cols-3 gap-2 mb-3">
                         {(editingCamping.images || []).filter(i => !i.includes("placeholder")).map((img, idx) => {
                           const isCover = editingCamping.image === img;
+                          const isVideo = /\.(mp4|mov|webm|ogg)(\?.*)?$/i.test(img);
                           return (
                             <div key={idx} className="relative group aspect-square rounded-xl overflow-hidden bg-stone-100">
-                              <img src={img} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover" />
+                              {isVideo ? (
+                                <video src={img} className="w-full h-full object-cover" autoPlay muted loop playsInline />
+                              ) : (
+                                <img src={img} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover" />
+                              )}
                               {isCover && (
                                 <div className="absolute top-1 left-1 bg-amber-400 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs font-bold shadow" title="Portada actual">★</div>
                               )}
