@@ -43,5 +43,9 @@ deploymentTarget = "autoscale"
 [userenv]
 
 [userenv.shared]
+ADMIN_PASSWORD = "admin123"
 ADMIN_EMAIL = "admin@carupa.com"
-ADMIN_PASSWORD = "carupa2025"
+
+[userenv.development]
+
+[userenv.production]
